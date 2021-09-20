@@ -1,0 +1,77 @@
+HELP.md
+!gradle/wrapper/gradle-wrapper.jar
+!**/src/main/**/build/
+!**/src/test/**/build/
+
+### STS ###
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
+!**/src/main/**/bin/
+!**/src/test/**/bin/
+
+### IntelliJ IDEA ###
+.idea
+*.iws
+*.iml
+*.ipr
+!**/src/main/**/out/
+!**/src/test/**/out/
+
+### NetBeans ###
+/nbproject/private/
+/nbbuild/
+/dist/
+/nbdist/
+/.nb-gradle/
+
+### VS Code ###
+.vscode/
+
+### Files ###
+*.log
+*.jar
+*.war
+*.nar
+*.ear
+*.zip
+*.tar.gz
+*.rar
+
+### Build output directies ###
+target/
+build/
+out/
+bin/
+gen/
+
+### dotenv environment variables file ###
+.env
+
+### Gradle and maven files ###
+.m2
+gradle/
+.gradle/
+gradlew
+gradlew.bat
+
+### Compiled sources ###
+*.com
+*.class
+*.dll
+*.exe
+*.o
+*.so
+
+### Archives ###
+*.7z
+*.dmg
+*.gz
+*.bz2
+*.iso
+*.tar
+*.tgz
