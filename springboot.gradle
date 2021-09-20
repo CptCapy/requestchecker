@@ -1,0 +1,15 @@
+apply plugin: "org.springframework.boot"
+
+springBoot {
+    buildInfo()
+}
+
+bootJar {
+    launchScript()
+    manifest {
+        attributes(
+                'Implementation-Title': project.name,
+                'Implementation-Version': project.version
+        )
+    }
+}
