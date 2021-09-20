@@ -1,27 +1,102 @@
+import com.bmuschko.gradle.docker.DockerRemoteApiPlugin
+import com.bmuschko.gradle.docker.tasks.image.DockerBuildImage
+import com.bmuschko.gradle.docker.tasks.image.Dockerfile
+
+import java.nio.charset.StandardCharsets
+
+buildscript {
+    ext {
+        springBootVersion = "2.5.4"
+        vavrVersion = "0.10.3"
+        springFoxVersion = "3.0.0"
+        gradleDockerPluginVersion = "6.6.1"
+    }
+    dependencies {
+        classpath "org.springframework.boot:spring-boot-gradle-plugin:${rootProject.springBootVersion}"
+        classpath "com.bmuschko:gradle-docker-plugin:${rootProject.gradleDockerPluginVersion}"
+    }
+}
+
 plugins {
-	id 'org.springframework.boot' version '2.5.4'
-	id 'io.spring.dependency-management' version '1.0.11.RELEASE'
-	id 'java'
+    id "io.spring.dependency-management" version "1.0.11.RELEASE"
+    id "base"
+    id "java"
 }
 
-group = 'com.smarthome'
-version = '0.0.1-SNAPSHOT'
-sourceCompatibility = '11'
+apply from: "${project.rootDir}/springboot.gradle"
+apply from: "${project.rootDir}/repositories.gradle"
 
-repositories {
-	mavenCentral()
-}
+group = "com.smarthome.requestchecker"
+description = "Request Checker"
+version = rootProject.file("VERSION").text.trim()
+
+compileJava.options.encoding = StandardCharsets.UTF_8
+compileTestJava.options.encoding = StandardCharsets.UTF_8
+
+sourceCompatibility = JavaVersion.VERSION_11
+targetCompatibility = JavaVersion.VERSION_11
 
 dependencies {
-	implementation 'org.springframework.boot:spring-boot-starter-security'
-	implementation 'org.springframework.boot:spring-boot-starter-thymeleaf'
-	implementation 'org.springframework.boot:spring-boot-starter-web'
-	implementation 'org.thymeleaf.extras:thymeleaf-extras-springsecurity5'
-	developmentOnly 'org.springframework.boot:spring-boot-devtools'
-	testImplementation 'org.springframework.boot:spring-boot-starter-test'
-	testImplementation 'org.springframework.security:spring-security-test'
+    implementation "org.springframework.boot:spring-boot-starter"
+    implementation "org.springframework.boot:spring-boot-starter-security"
+    implementation "org.springframework.boot:spring-boot-starter-thymeleaf"
+    implementation "org.springframework.boot:spring-boot-starter-web"
+    implementation "org.thymeleaf.extras:thymeleaf-extras-springsecurity5"
+
+    developmentOnly "org.springframework.boot:spring-boot-devtools"
+
+    testImplementation "org.springframework.boot:spring-boot-starter-test"
+    testImplementation "org.springframework.security:spring-security-test"
+    testImplementation "org.assertj:assertj-core"
+    testImplementation "org.junit.jupiter:junit-jupiter-api"
+    testImplementation "org.mockito:mockito-junit-jupiter"
+
+    testRuntimeOnly "org.junit.jupiter:junit-jupiter-engine"
+}
+
+dependencyManagement {
+    imports {
+        mavenBom "org.springframework.boot:spring-boot-dependencies:${rootProject.springBootVersion}"
+    }
 }
 
 test {
-	useJUnitPlatform()
+    useJUnitPlatform {
+        excludeTags 'slow'
+        includeEngines 'junit-jupiter', 'junit-vintage'
+    }
+
+    failFast = false
+    dependsOn 'cleanTest'
+
+    testLogging {
+        events "passed", "skipped", "failed"
+    }
+}
+
+apply plugin: DockerRemoteApiPlugin
+
+task createDockerfile(type: Dockerfile) {
+    destFile = project.file('build/Dockerfile')
+    from "openjdk:14-jdk-slim"
+    runCommand "mkdir -p /app"
+    copyFile "./libs/${bootJar.archiveFileName.get()}", "/app/${bootJar.archiveBaseName.get()}.jar"
+    workingDir "/app"
+    entryPoint "java"
+    defaultCommand "-jar", "/app/${bootJar.archiveBaseName.get()}.jar"
+    runCommand "useradd -s /bin/bash jarrunner"
+    runCommand "chmod 550 ${bootJar.archiveBaseName.get()}.jar"
+    runCommand "chown jarrunner ${bootJar.archiveBaseName.get()}.jar"
+    user "jarrunner"
+    exposePort 8080, 8290
+}
+
+task buildImage(type: DockerBuildImage) {
+    dependsOn createDockerfile
+    inputDir = file('build/')
+    def versionNumber = "${rootProject.version.split('-')[0] as String}"
+    def repository = "cptcapy/smart"
+    def tag = "requestchecker-${versionNumber}"
+    def imageName = repository + ":" + tag
+    images.add(imageName)
 }

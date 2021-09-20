@@ -1,2 +1,2 @@
 # Request Checker
-Checking http requests from endpoint or json input and returns their status code.
+Checks urls or links from rest endpoint or json input and returns their status code.
