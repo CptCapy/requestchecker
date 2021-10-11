@@ -1,0 +1,26 @@
+requestchecker:
+  user: requestchecker
+
+# Enable spring actuator
+management:
+  endpoints:
+    web:
+      exposure:
+        include: self, env, info, health, metrics, prometheus
+    enabled-by-default: true
+  endpoint:
+    health:
+      show-details: ALWAYS
+  server:
+    port: ${requestchecker.actuator.port:8290}
+
+server:
+  servlet:
+    session:
+      timeout: 15m # Session timeout after 15 minutes
+
+logging:
+  level:
+    org.springframework: INFO
+    com.smarthome: DEBUG
+    org.hibernate.SQL: TRACE

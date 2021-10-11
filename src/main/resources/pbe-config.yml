@@ -1,0 +1,9 @@
+requestchecker:
+  pbe-config:
+    algorithm: PBEWithMD5AndDES
+    iv-generator: "org.jasypt.iv.RandomIvGenerator"
+    salt-generator: "org.jasypt.salt.RandomSaltGenerator"
+    key-obtention-iterations: 10000
+    pool-size: 1
+    provider-name: SunJCE
+    output-type: base64

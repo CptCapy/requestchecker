@@ -10,6 +10,8 @@ buildscript {
         vavrVersion = "0.10.3"
         springFoxVersion = "3.0.0"
         gradleDockerPluginVersion = "6.6.1"
+        jasyptSpringBootVersion = "3.0.3"
+        jasyptVersion = "1.9.3"
     }
     dependencies {
         classpath "org.springframework.boot:spring-boot-gradle-plugin:${rootProject.springBootVersion}"
@@ -37,14 +39,18 @@ sourceCompatibility = JavaVersion.VERSION_11
 targetCompatibility = JavaVersion.VERSION_11
 
 dependencies {
+    // runtime
     implementation "org.springframework.boot:spring-boot-starter"
     implementation "org.springframework.boot:spring-boot-starter-security"
     implementation "org.springframework.boot:spring-boot-starter-thymeleaf"
     implementation "org.springframework.boot:spring-boot-starter-web"
     implementation "org.thymeleaf.extras:thymeleaf-extras-springsecurity5"
+    implementation "com.github.ulisesbocchio:jasypt-spring-boot-starter:${jasyptSpringBootVersion}"
+    compileOnly "org.jasypt:jasypt:${jasyptVersion}"
 
     developmentOnly "org.springframework.boot:spring-boot-devtools"
 
+    // test
     testImplementation "org.springframework.boot:spring-boot-starter-test"
     testImplementation "org.springframework.security:spring-security-test"
     testImplementation "org.assertj:assertj-core"
@@ -65,6 +71,9 @@ test {
         excludeTags 'slow'
         includeEngines 'junit-jupiter', 'junit-vintage'
     }
+
+    maxParallelForks = Runtime.runtime.availableProcessors().intdiv(2) ?: 1
+    println("maxParallelForks: " + maxParallelForks)
 
     failFast = false
     dependsOn 'cleanTest'
