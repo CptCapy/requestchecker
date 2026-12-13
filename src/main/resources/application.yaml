@@ -1,0 +1,13 @@
+spring:
+  application:
+    name: requestchecker
+  lifecycle:
+    timeout-per-shutdown-phase: 10s
+
+server:
+  port: ${SERVER_PORT:8080}
+  shutdown: graceful
+
+request-checker:
+  connect-timeout: ${REQUEST_CHECKER_CONNECT_TIMEOUT:3s}
+  request-timeout: ${REQUEST_CHECKER_REQUEST_TIMEOUT:5s}

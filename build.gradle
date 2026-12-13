@@ -1,102 +1,126 @@
-import com.bmuschko.gradle.docker.DockerRemoteApiPlugin
+import com.bmuschko.gradle.docker.tasks.container.DockerCreateContainer
+import com.bmuschko.gradle.docker.tasks.container.DockerRemoveContainer
+import com.bmuschko.gradle.docker.tasks.container.DockerStartContainer
+import com.bmuschko.gradle.docker.tasks.container.DockerStopContainer
 import com.bmuschko.gradle.docker.tasks.image.DockerBuildImage
-import com.bmuschko.gradle.docker.tasks.image.Dockerfile
-
-import java.nio.charset.StandardCharsets
-
-buildscript {
-    ext {
-        springBootVersion = "2.5.4"
-        vavrVersion = "0.10.3"
-        springFoxVersion = "3.0.0"
-        gradleDockerPluginVersion = "6.6.1"
-    }
-    dependencies {
-        classpath "org.springframework.boot:spring-boot-gradle-plugin:${rootProject.springBootVersion}"
-        classpath "com.bmuschko:gradle-docker-plugin:${rootProject.gradleDockerPluginVersion}"
-    }
-}
 
 plugins {
-    id "io.spring.dependency-management" version "1.0.11.RELEASE"
-    id "base"
-    id "java"
+    id 'java'
+    id 'org.springframework.boot' version '4.2.0'
+    id 'io.spring.dependency-management' version '1.1.7'
+    id 'com.bmuschko.docker-remote-api' version '10.0.0'
 }
 
-apply from: "${project.rootDir}/springboot.gradle"
-apply from: "${project.rootDir}/repositories.gradle"
+group = 'io.github.cptcapy.requestchecker'
+version = '1.0.0'
+description = 'HTTP URL status checker'
 
-group = "com.smarthome.requestchecker"
-description = "Request Checker"
-version = rootProject.file("VERSION").text.trim()
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+}
 
-compileJava.options.encoding = StandardCharsets.UTF_8
-compileTestJava.options.encoding = StandardCharsets.UTF_8
-
-sourceCompatibility = JavaVersion.VERSION_11
-targetCompatibility = JavaVersion.VERSION_11
+repositories {
+    mavenCentral()
+}
 
 dependencies {
-    implementation "org.springframework.boot:spring-boot-starter"
-    implementation "org.springframework.boot:spring-boot-starter-security"
-    implementation "org.springframework.boot:spring-boot-starter-thymeleaf"
-    implementation "org.springframework.boot:spring-boot-starter-web"
-    implementation "org.thymeleaf.extras:thymeleaf-extras-springsecurity5"
+    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
 
-    developmentOnly "org.springframework.boot:spring-boot-devtools"
-
-    testImplementation "org.springframework.boot:spring-boot-starter-test"
-    testImplementation "org.springframework.security:spring-security-test"
-    testImplementation "org.assertj:assertj-core"
-    testImplementation "org.junit.jupiter:junit-jupiter-api"
-    testImplementation "org.mockito:mockito-junit-jupiter"
-
-    testRuntimeOnly "org.junit.jupiter:junit-jupiter-engine"
+    testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
 }
 
-dependencyManagement {
-    imports {
-        mavenBom "org.springframework.boot:spring-boot-dependencies:${rootProject.springBootVersion}"
-    }
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.compilerArgs += ['-parameters']
 }
 
-test {
-    useJUnitPlatform {
-        excludeTags 'slow'
-        includeEngines 'junit-jupiter', 'junit-vintage'
-    }
-
-    failFast = false
-    dependsOn 'cleanTest'
-
+tasks.withType(Test).configureEach {
+    useJUnitPlatform()
     testLogging {
-        events "passed", "skipped", "failed"
+        events 'passed', 'skipped', 'failed'
     }
 }
 
-apply plugin: DockerRemoteApiPlugin
-
-task createDockerfile(type: Dockerfile) {
-    destFile = project.file('build/Dockerfile')
-    from "openjdk:14-jdk-slim"
-    runCommand "mkdir -p /app"
-    copyFile "./libs/${bootJar.archiveFileName.get()}", "/app/${bootJar.archiveBaseName.get()}.jar"
-    workingDir "/app"
-    entryPoint "java"
-    defaultCommand "-jar", "/app/${bootJar.archiveBaseName.get()}.jar"
-    runCommand "useradd -s /bin/bash jarrunner"
-    runCommand "chmod 550 ${bootJar.archiveBaseName.get()}.jar"
-    runCommand "chown jarrunner ${bootJar.archiveBaseName.get()}.jar"
-    user "jarrunner"
-    exposePort 8080, 8290
+springBoot {
+    buildInfo()
 }
 
-task buildImage(type: DockerBuildImage) {
-    dependsOn createDockerfile
-    inputDir = file('build/')
-    def versionNumber = "${rootProject.version.split('-')[0] as String}"
-    def repository = "cptcapy/smart"
-    def tag = "requestchecker-${versionNumber}"
-    def imageName = repository + ":" + tag
-    images.add(imageName)
+// Prepare a clean Docker build context without Gradle or IDE files.
+tasks.register('prepareDockerContext', Sync) {
+    group = 'docker'
+    description = 'Prepare a clean Docker build context.'
+
+    from(project.projectDir) {
+        include 'Dockerfile'
+        include 'build.gradle'
+        include 'settings.gradle'
+        include 'gradle.properties'
+        include 'src/**'
+    }
+
+    into(layout.buildDirectory.dir('docker-context'))
+}
+
+// Build the existing multi-stage Dockerfile and tag the resulting image.
+tasks.register('dockerBuildImage', DockerBuildImage) {
+    group = 'docker'
+    description = 'Builds the Request Checker Docker image.'
+    dependsOn tasks.named('prepareDockerContext')
+
+    inputDir.set(layout.buildDirectory.dir('docker-context'))
+    images.add("${project.name}:${project.version}")
+}
+
+// Create a container from the image built by dockerBuildImage.
+tasks.register('dockerCreateContainer', DockerCreateContainer) {
+    group = 'docker'
+    description = 'Creates the Request Checker container.'
+    dependsOn tasks.named('dockerBuildImage')
+
+    targetImageId tasks.named('dockerBuildImage', DockerBuildImage).get().getImageId()
+    containerName = project.name
+    hostConfig.portBindings = ['8081:8080']
+}
+
+// Start the previously created container.
+tasks.register('dockerStartContainer', DockerStartContainer) {
+    group = 'docker'
+    description = 'Starts the Request Checker container.'
+    dependsOn tasks.named('dockerCreateContainer')
+
+    targetContainerId tasks.named('dockerCreateContainer', DockerCreateContainer).get().getContainerId()
+}
+
+// Stop the container created by dockerCreateContainer.
+tasks.register('dockerStopContainer', DockerStopContainer) {
+    group = 'docker'
+    description = 'Stops the Request Checker container.'
+
+    targetContainerId tasks.named('dockerCreateContainer', DockerCreateContainer).get().getContainerId()
+}
+
+// Remove the container after stopping it.
+tasks.register('dockerRemoveContainer', DockerRemoveContainer) {
+    group = 'docker'
+    description = 'Removes the Request Checker container.'
+    dependsOn tasks.named('dockerStopContainer')
+
+    targetContainerId tasks.named('dockerCreateContainer', DockerCreateContainer).get().getContainerId()
+}
+
+// Build the image, create the container, and start the application.
+tasks.register('dockerRun') {
+    group = 'docker'
+    description = 'Builds, creates, and starts the Request Checker container.'
+    dependsOn tasks.named('dockerStartContainer')
+}
+
+// Stop and remove the application container.
+tasks.register('dockerDown') {
+    group = 'docker'
+    description = 'Stops and removes the Request Checker container.'
+    dependsOn tasks.named('dockerRemoveContainer')
 }
